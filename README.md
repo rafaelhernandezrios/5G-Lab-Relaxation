@@ -90,6 +90,22 @@ around. Press **O** to hide/show the console.
    operator console** (the user never sees it — overlay canvases are not drawn
    inside the headset).
 
+## Troubleshooting: Play works on screen but nothing shows in the headset
+
+1. **You are on macOS** → Quest Link does not exist for Mac. Editor Play can
+   never reach the headset from a Mac; use the Windows PC, or build the
+   standalone Android APK to the Quest.
+2. **Oculus is not enabled** → `Project Settings → XR Plug-in Management` →
+   Windows tab → check **Oculus** ("Initialize XR on Startup" must be on).
+   This creates `Assets/XR/XRGeneralSettingsPerBuildTarget.asset` — commit it.
+3. **Wrong OpenXR runtime** → in the Meta Quest Link desktop app:
+   `Settings → General → OpenXR Runtime` → set Meta Quest Link as default.
+4. **Link not really active** → inside the headset you must see the Link
+   desktop environment, not the regular Quest home, before pressing Play.
+5. Check the Unity Console: the app logs `XR active…` / `XR inactive…` on
+   start, and switches to headset mode automatically if XR comes up within
+   the first 20 s of Play.
+
 ## Standalone Quest build (optional, no console)
 
 1. Build Settings → **Android** → Switch Platform.

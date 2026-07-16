@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.XR;
 
@@ -39,13 +40,18 @@ namespace MiraiRelaxation
             if (XRSettings.isDeviceActive)
             {
                 camGo.AddComponent<HeadTracker>();
+                Debug.Log($"[5G-Lab] XR active on start: {XRSettings.loadedDeviceName}");
             }
             else
             {
                 // No headset (Editor testing): eye height + mouse look.
                 camGo.transform.localPosition = new Vector3(0f, 1.6f, 0f);
                 camGo.AddComponent<DesktopMouseLook>();
-                Debug.Log("[5G-Lab] XR inactive: desktop mode (right-click drag to look around).");
+                Debug.Log("[5G-Lab] XR inactive: desktop mode (right-click drag to look around). " +
+                          "If a headset is expected, check XR Plug-in Management → Oculus.");
+                // XR sometimes finishes initializing a few seconds into Play
+                // (e.g. Quest Link waking up) — keep watching and switch live.
+                StartCoroutine(WatchForXR(camGo));
             }
 
             // --- Systems ---
@@ -71,6 +77,23 @@ namespace MiraiRelaxation
 #endif
 
             session.Init(eeg, screen);
+        }
+
+        IEnumerator WatchForXR(GameObject camGo)
+        {
+            for (float t = 0f; t < 20f; t += 0.5f)
+            {
+                yield return new WaitForSeconds(0.5f);
+                if (!XRSettings.isDeviceActive) continue;
+
+                Debug.Log($"[5G-Lab] XR became active: {XRSettings.loadedDeviceName}. Switching to headset mode.");
+                var look = camGo.GetComponent<DesktopMouseLook>();
+                if (look != null) Destroy(look);
+                camGo.transform.localPosition = Vector3.zero;
+                camGo.transform.localRotation = Quaternion.identity;
+                camGo.AddComponent<HeadTracker>();
+                yield break;
+            }
         }
     }
 }
