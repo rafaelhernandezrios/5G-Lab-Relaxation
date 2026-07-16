@@ -41,12 +41,20 @@ durations are configured in `Assets/Scripts/RelaxationApp/SessionConfig.cs`.
 
 ## Cloning on another machine
 
-The videos (~1 GB) are **not** in the repo (see `.gitignore`). After cloning:
+The videos (~1 GB) are stored with **Git LFS**. On the target machine:
 
-1. Copy the 5 `.mp4` files (USB drive, etc.) into `Assets/StreamingAssets/Videos/`
-   with the exact names listed above.
-2. Open the project — the demo still runs without them (colored placeholders),
-   so you can verify the setup before copying the videos.
+```bash
+brew install git-lfs        # macOS (Windows: https://git-lfs.com)
+git lfs install
+git clone https://github.com/rafaelhernandezrios/5G-Lab-Relaxation.git
+```
+
+If you cloned before installing LFS, run `git lfs pull` inside the repo.
+
+> Note: the GitHub free LFS quota is 1 GB storage / 1 GB download per month —
+> roughly one full clone per month. If the quota runs out, copy the 5 `.mp4`
+> files manually (USB drive) into `Assets/StreamingAssets/Videos/`; the demo
+> also runs without them (colored placeholders).
 
 ## Opening the project
 

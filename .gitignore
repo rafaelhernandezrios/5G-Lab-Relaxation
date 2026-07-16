@@ -26,8 +26,4 @@ MemoryCaptures/
 .DS_Store
 crashlytics-build.properties
 
-# Large environment videos — NOT in the repo.
-# Copy them manually (USB drive) into Assets/StreamingAssets/Videos/
-# See Assets/StreamingAssets/Videos/README.txt for the expected file names.
-Assets/StreamingAssets/Videos/*.mp4
-Assets/StreamingAssets/Videos/*.mp4.meta
+# Environment videos are stored via Git LFS (see .gitattributes).
