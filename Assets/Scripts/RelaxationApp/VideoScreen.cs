@@ -19,7 +19,6 @@ namespace MiraiRelaxation
         class Deck
         {
             public VideoPlayer player;
-            public AudioSource audio;
             public RenderTexture rt;
             public int env = -1;     // environment loaded/loading on this deck
             public bool ready;       // Prepare() completed
@@ -93,17 +92,17 @@ namespace MiraiRelaxation
             go.transform.SetParent(transform, false);
             var d = new Deck();
             d.player = go.AddComponent<VideoPlayer>();
-            d.audio = go.AddComponent<AudioSource>();
-            d.audio.playOnAwake = false;
             d.player.playOnAwake = false;
             d.player.isLooping = true;
             d.player.skipOnDrop = true;        // let video jump forward to stay in sync with audio
             d.player.waitForFirstFrame = true; // do not start audio before the first frame is out
             d.player.renderMode = VideoRenderMode.RenderTexture;
-            d.player.audioOutputMode = VideoAudioOutputMode.AudioSource;
+            // Direct audio: the native player keeps audio and video locked from
+            // the first frame. Routing through an AudioSource makes the audio
+            // clock start immediately while 4K video is still warming up.
+            d.player.audioOutputMode = VideoAudioOutputMode.Direct;
             d.player.controlledAudioTrackCount = 1;
             d.player.EnableAudioTrack(0, true);
-            d.player.SetTargetAudioSource(0, d.audio);
             d.player.prepareCompleted += _ => OnDeckPrepared(d);
             d.player.errorReceived += (_, msg) =>
             {
@@ -212,7 +211,7 @@ namespace MiraiRelaxation
             // Prime the decoder: play muted until the first frame is decoded,
             // then pause. When this deck is shown later, playback resumes with
             // a frame already on screen (no black/frozen start).
-            d.audio.mute = true;
+            d.player.SetDirectAudioMute(0, true);
             d.player.sendFrameReadyEvents = true;
             d.player.frameReady += PrimePause;
             d.player.Play();
@@ -233,7 +232,7 @@ namespace MiraiRelaxation
             // Cancel any pending priming state and restore audio.
             d.player.frameReady -= PrimePause;
             d.player.sendFrameReadyEvents = false;
-            d.audio.mute = false;
+            d.player.SetDirectAudioMute(0, false);
 
             float aspect = (float)d.rt.width / d.rt.height;
             if (SessionConfig.Force360 || aspect > 1.85f) // 360 equirectangular
