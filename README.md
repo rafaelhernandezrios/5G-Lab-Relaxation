@@ -1,0 +1,110 @@
+# 5G Lab Relaxation — VR demo with simulated EEG (AURA)
+
+Demo for Meta Quest (Oculus): the user watches a carousel of **5 environment
+videos (~25 s each)** while a **simulated AURA-style EEG** shows the live signal
+and **Relaxation Index**. Afterwards, a **countdown from 8 to 0** "analyzes" the
+results and the **winning environment plays for 30 s** (highest average index).
+All user-facing text is bilingual **English / Japanese**.
+
+The same PC executable includes the **Operator Console** on the monitor:
+the user's point of view (POV), the 8 EEG channels, the index, live
+per-environment scores and a **brain heatmap** — all fed by the same simulator,
+so it is perfectly in sync with what the user sees.
+
+> ⚠️ The EEG is entirely **simulated** (demo). There is no real connection to
+> the AURA device.
+
+---
+
+## Environments
+
+The five 360° videos already live in `Assets/StreamingAssets/Videos/`:
+
+| File | Environment | 日本語 |
+|---|---|---|
+| `FOREST.mp4` | Forest | 森 |
+| `PLAYA.mp4` | Beach | ビーチ |
+| `CENOTE.mp4` | Cenote | セノーテ |
+| `TEMPLO.mp4` | Zen Garden | 禅の庭 |
+| `EARTH.mp4` | Earth | 地球 |
+
+They are 360 equirectangular encoded at 3840×2160 (16:9), so the app forces
+the 360 skybox projection (`SessionConfig.Force360 = true`). Names, order and
+durations are configured in `Assets/Scripts/RelaxationApp/SessionConfig.cs`.
+
+## Requirements
+
+- **Unity 6 (6000.x)** — the project is pinned to 6000.4.4f1. For a standalone
+  Quest build, also install the **Android Build Support** module in Unity Hub.
+- Meta Quest 2/3/Pro with **Quest Link or Air Link** (recommended mode for the
+  demo with operator console) and the **Meta Quest Link** app on the PC (Windows).
+
+## Cloning on another machine
+
+The videos (~1 GB) are **not** in the repo (see `.gitignore`). After cloning:
+
+1. Copy the 5 `.mp4` files (USB drive, etc.) into `Assets/StreamingAssets/Videos/`
+   with the exact names listed above.
+2. Open the project — the demo still runs without them (colored placeholders),
+   so you can verify the setup before copying the videos.
+
+## Opening the project
+
+1. Unity Hub → **Add** → select this folder (`5G-Lab-Relaxation`).
+2. First open takes a while (package download, `Library/` generation).
+3. **Enable XR**: `Edit → Project Settings → XR Plug-in Management` → check
+   **Oculus** on the **PC (Windows)** tab. For standalone builds, also check it
+   on the **Android** tab.
+
+Nothing needs to be set up in the scene: on **Play** the app builds itself
+(XR camera, videos, HUD, operator console). Any scene works, including an
+empty `SampleScene`.
+
+## Japanese text / fonts
+
+The UI loads a Japanese-capable OS font automatically (Hiragino on macOS,
+Yu Gothic/Meiryo on Windows, Noto Sans CJK on Android/Quest). If Japanese shows
+as squares on some device, drop any Japanese-capable `.ttf` into
+`Assets/Resources/` named **`AppFont.ttf`** — it takes priority.
+
+## Testing in the Editor (no headset)
+
+Press **Play** without the Quest connected: the Game window shows the operator
+console (including the user-view panel). Hold **right-click and drag** to look
+around. Press **O** to hide/show the console.
+
+## Full demo (user in Quest + operator on PC) — recommended
+
+1. Connect the Quest via **Link / Air Link**.
+2. `File → Build Settings → Windows` → **Build** (creates the `.exe`), or just
+   press Play in the Editor with Link active.
+3. The user sees the experience in the headset; **the PC window shows the
+   operator console** (the user never sees it — overlay canvases are not drawn
+   inside the headset).
+
+## Standalone Quest build (optional, no console)
+
+1. Build Settings → **Android** → Switch Platform.
+2. Player Settings: Minimum API Level **29+**, Scripting Backend **IL2CPP**,
+   Target Architectures **ARM64**.
+3. XR Plug-in Management → Android tab → **Oculus** checked.
+4. Connect the Quest (developer mode) → **Build and Run**.
+
+In standalone the operator console disables itself (there is no monitor); use
+Link mode for the operator demo.
+
+## Architecture (everything from code, no prefabs)
+
+| Script | Purpose |
+|---|---|
+| `AppBootstrap.cs` | Self-instantiates on Play and builds the whole scene. |
+| `SessionManager.cs` | State machine: intro → 5 videos → countdown 8-0 → winner. |
+| `EEGSimulator.cs` | 8 channels at 250 Hz (α/β bands + noise) and Relaxation Index; single data source for headset and console. |
+| `VideoScreen.cs` | Video playback (360 skybox or floating screen) with placeholder fallback. |
+| `HeadsetHUD.cs` | User HUD: EEG waveform, index, countdown, winner announcement (EN/JA). |
+| `OperatorDashboard.cs` | Operator console: POV, 8 channels, scores, heatmap. |
+| `BrainHeatmap.cs` | Brain heatmap via Gaussian interpolation of the 8 electrodes. |
+| `WaveformGraphic.cs` | Draws the signals in the UI. |
+| `HeadTracker.cs` | Minimal HMD head tracking (built-in XR module, no extra packages). |
+
+Total timeline: ~5 s intro + 5×25 s + 9 s countdown + 30 s winner ≈ **2 min 50 s**.

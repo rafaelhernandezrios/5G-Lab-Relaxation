@@ -1,0 +1,33 @@
+# Unity generated folders
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+MemoryCaptures/
+
+# IDE / OS
+*.csproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+.vs/
+.idea/
+.DS_Store
+crashlytics-build.properties
+
+# Large environment videos — NOT in the repo.
+# Copy them manually (USB drive) into Assets/StreamingAssets/Videos/
+# See Assets/StreamingAssets/Videos/README.txt for the expected file names.
+Assets/StreamingAssets/Videos/*.mp4
+Assets/StreamingAssets/Videos/*.mp4.meta

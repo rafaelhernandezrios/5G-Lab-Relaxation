@@ -1,0 +1,80 @@
+using System.Collections;
+using UnityEngine;
+
+namespace MiraiRelaxation
+{
+    public enum SessionPhase { Intro, Video, Countdown, Winner, Finished }
+
+    /// <summary>
+    /// Demo state machine:
+    /// Intro (calibration) → 5 videos of ~25 s → countdown 8→0 → winner video 30 s.
+    /// </summary>
+    public class SessionManager : MonoBehaviour
+    {
+        public SessionPhase Phase { get; private set; } = SessionPhase.Intro;
+        public int CurrentVideo { get; private set; } = -1;   // 0..4 during the Video phase
+        public int CountdownValue { get; private set; } = SessionConfig.CountdownFrom;
+        public int WinnerIndex { get; private set; } = -1;
+        public float PhaseRemaining { get; private set; }
+
+        EEGSimulator eeg;
+        VideoScreen screen;
+
+        public void Init(EEGSimulator eegSim, VideoScreen videoScreen)
+        {
+            eeg = eegSim;
+            screen = videoScreen;
+            StartCoroutine(RunSession());
+        }
+
+        IEnumerator RunSession()
+        {
+            // --- Intro / simulated calibration ---
+            Phase = SessionPhase.Intro;
+            screen.ShowNeutral();
+            yield return Timed(SessionConfig.IntroSeconds);
+
+            // --- Environment carousel ---
+            for (int i = 0; i < SessionConfig.EnvironmentNames.Length; i++)
+            {
+                Phase = SessionPhase.Video;
+                CurrentVideo = i;
+                eeg.SetEnvironment(i);
+                screen.PlayEnvironment(i);
+                yield return Timed(SessionConfig.VideoSeconds);
+                eeg.StopRecording();
+            }
+
+            // --- Countdown 8 → 0 ---
+            Phase = SessionPhase.Countdown;
+            CurrentVideo = -1;
+            screen.ShowNeutral();
+            for (int n = SessionConfig.CountdownFrom; n >= 0; n--)
+            {
+                CountdownValue = n;
+                yield return Timed(1f);
+            }
+
+            // --- Winner video ---
+            WinnerIndex = eeg.GetWinner();
+            Phase = SessionPhase.Winner;
+            eeg.SetEnvironment(WinnerIndex, record: false);
+            screen.PlayEnvironment(WinnerIndex);
+            yield return Timed(SessionConfig.WinnerSeconds);
+
+            // --- End ---
+            Phase = SessionPhase.Finished;
+            screen.ShowNeutral();
+        }
+
+        IEnumerator Timed(float seconds)
+        {
+            PhaseRemaining = seconds;
+            while (PhaseRemaining > 0f)
+            {
+                PhaseRemaining -= Time.deltaTime;
+                yield return null;
+            }
+        }
+    }
+}
