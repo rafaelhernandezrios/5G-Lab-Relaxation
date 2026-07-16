@@ -125,6 +125,25 @@ around. Press **O** to hide/show the console.
    start, and switches to headset mode automatically if XR comes up within
    the first 20 s of Play.
 
+## Troubleshooting: everything is pink / magenta in a build
+
+Pink means a shader was stripped from the build. The runtime materials must
+exist as assets: the editor script `RuntimeMaterialCreator` creates
+`Assets/Resources/VideoUnlit.mat` and `VideoSkybox.mat` automatically when the
+project (re)compiles — just let Unity finish compiling once before building.
+You can also run it manually: menu **MIRAI → Create Runtime Materials**.
+
+## Troubleshooting: video stutters or freezes while audio plays
+
+That is decoder overload from a too-high video bitrate. Keep environment
+videos at or below ~20 Mbps H.264 (the repo videos are already re-encoded to
+18 Mbps). To re-encode a new video:
+
+```bash
+ffmpeg -i input.mp4 -c:v libx264 -b:v 18M -maxrate 24M -profile:v high \
+  -pix_fmt yuv420p -movflags +faststart -c:a aac -b:a 160k output.mp4
+```
+
 ## Standalone Quest build (optional, no console)
 
 1. Build Settings → **Android** → Switch Platform.

@@ -42,7 +42,9 @@ namespace MiraiRelaxation
                 CurrentVideo = i;
                 eeg.SetEnvironment(i);
                 screen.PlayEnvironment(i);
-                screen.PreloadEnvironment(i + 1);  // prepare the next one on the idle deck
+                // Prepare the next video on the idle deck, but wait a few seconds
+                // so its decoder warm-up doesn't compete with the one starting now.
+                StartCoroutine(PreloadLater(i + 1, 6f));
                 yield return Timed(SessionConfig.VideoSeconds);
                 eeg.StopRecording();
             }
@@ -69,6 +71,12 @@ namespace MiraiRelaxation
             // --- End ---
             Phase = SessionPhase.Finished;
             screen.ShowNeutral();
+        }
+
+        IEnumerator PreloadLater(int env, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            screen.PreloadEnvironment(env);
         }
 
         IEnumerator Timed(float seconds)

@@ -53,12 +53,12 @@ namespace MiraiRelaxation
             quad.SetParent(transform, false);
             quad.localPosition = new Vector3(0f, 1.6f, 4.5f);
             quad.localScale = new Vector3(6.4f, 3.6f, 1f);
-            quadMaterial = new Material(Shader.Find("Unlit/Texture"));
+            quadMaterial = LoadRuntimeMaterial("VideoUnlit", "Unlit/Texture");
             quadGo.GetComponent<MeshRenderer>().material = quadMaterial;
             quadGo.SetActive(false);
 
             // --- 360 skybox ---
-            skyboxMaterial = new Material(Shader.Find("Skybox/Panoramic"));
+            skyboxMaterial = LoadRuntimeMaterial("VideoSkybox", "Skybox/Panoramic");
             skyboxMaterial.SetFloat("_Mapping", 1f);   // Latitude Longitude
             skyboxMaterial.SetFloat("_ImageType", 0f); // 360 degrees
 
@@ -71,6 +71,20 @@ namespace MiraiRelaxation
             placeholderLabel = UIFactory.Label(placeholderCanvas.transform as RectTransform,
                 0f, 0f, 1f, 1f, "", 90, Color.white, TextAnchor.MiddleCenter, bold: true);
             placeholderCanvas.gameObject.SetActive(false);
+        }
+
+        /// <summary>
+        /// Loads a material from Resources (created by RuntimeMaterialCreator in
+        /// the editor). Materials made only via Shader.Find() turn pink in builds
+        /// because Unity strips shaders that no asset references.
+        /// </summary>
+        static Material LoadRuntimeMaterial(string resourceName, string shaderName)
+        {
+            var src = Resources.Load<Material>(resourceName);
+            if (src != null) return new Material(src);
+            Debug.LogWarning($"[VideoScreen] Resources/{resourceName}.mat not found; " +
+                             "using Shader.Find fallback (may render pink in builds).");
+            return new Material(Shader.Find(shaderName));
         }
 
         Deck CreateDeck(int i)
