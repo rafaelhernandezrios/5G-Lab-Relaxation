@@ -3,15 +3,21 @@ using UnityEngine;
 
 namespace MiraiRelaxation
 {
-    public enum SessionPhase { Intro, Video, Countdown, Winner, Finished }
+    public enum SessionPhase { Ready, Intro, Video, Countdown, Winner, Finished }
 
     /// <summary>
     /// Demo state machine:
-    /// Intro (calibration) → 5 videos of ~25 s → countdown 8→0 → winner video 30 s.
+    /// Ready (standby) → Intro (calibration) → 5 videos of ~25 s →
+    /// countdown 8→0 → winner video 30 s.
+    ///
+    /// Operator keyboard controls (works in Editor and PC builds):
+    ///   SPACE — start the session (from standby, or restart after finishing)
+    ///   R     — reset to standby (clears all EEG data, new profiles)
+    ///   O     — show/hide the operator console (handled in OperatorDashboard)
     /// </summary>
     public class SessionManager : MonoBehaviour
     {
-        public SessionPhase Phase { get; private set; } = SessionPhase.Intro;
+        public SessionPhase Phase { get; private set; } = SessionPhase.Ready;
         public int CurrentVideo { get; private set; } = -1;   // 0..4 during the Video phase
         public int CountdownValue { get; private set; } = SessionConfig.CountdownFrom;
         public int WinnerIndex { get; private set; } = -1;
@@ -24,7 +30,38 @@ namespace MiraiRelaxation
         {
             eeg = eegSim;
             screen = videoScreen;
+            screen.ShowNeutral();   // standby: wait for the operator to start
+        }
+
+        void Update()
+        {
+            if (Input.GetKeyDown(KeyCode.R))
+                ResetSession();
+
+            if (Input.GetKeyDown(KeyCode.Space))
+            {
+                if (Phase == SessionPhase.Finished) ResetSession();
+                if (Phase == SessionPhase.Ready) StartSession();
+            }
+        }
+
+        public void StartSession()
+        {
+            if (Phase != SessionPhase.Ready) return;
+            eeg.Begin();
             StartCoroutine(RunSession());
+        }
+
+        public void ResetSession()
+        {
+            StopAllCoroutines();
+            eeg.ResetData();
+            screen.ShowNeutral();
+            Phase = SessionPhase.Ready;
+            CurrentVideo = -1;
+            WinnerIndex = -1;
+            CountdownValue = SessionConfig.CountdownFrom;
+            PhaseRemaining = 0f;
         }
 
         IEnumerator RunSession()

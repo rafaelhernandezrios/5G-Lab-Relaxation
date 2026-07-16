@@ -38,11 +38,39 @@ namespace MiraiRelaxation
 
         public float RelaxationIndex => index;
 
+        /// <summary>False while in standby: flat signals, no data recorded.</summary>
+        public bool Running { get; private set; }
+
         void Awake()
         {
             for (int c = 0; c < Channels; c++) buffers[c] = new float[WindowSize];
             for (int i = 0; i < phases.Length; i++) phases[i] = Random.Range(0f, Mathf.PI * 2f);
+            ShuffleTargets();
+        }
 
+        /// <summary>Start generating live signals (called when the operator starts the session).</summary>
+        public void Begin() => Running = true;
+
+        /// <summary>Back to standby: clears all recorded data and re-shuffles the
+        /// environment profiles so the next run can have a different winner.</summary>
+        public void ResetData()
+        {
+            Running = false;
+            index = 50f;
+            currentTarget = 50f;
+            recordingEnv = -1;
+            for (int i = 0; i < envSum.Length; i++) { envSum[i] = 0f; envCount[i] = 0; }
+            for (int c = 0; c < Channels; c++)
+            {
+                System.Array.Clear(buffers[c], 0, WindowSize);
+                heads[c] = 0;
+                activation[c] = 0f;
+            }
+            ShuffleTargets();
+        }
+
+        void ShuffleTargets()
+        {
             // Distinct profile per environment, shuffled every session so the
             // winner varies between demos but there is always a clear one.
             float[] baseTargets = { 46f, 56f, 63f, 71f, 86f };
@@ -106,6 +134,14 @@ namespace MiraiRelaxation
         {
             float dt = Time.deltaTime;
             simTime += dt;
+
+            if (!Running)
+            {
+                // Standby: flat lines, activation fades out.
+                for (int c = 0; c < Channels; c++)
+                    activation[c] = Mathf.Lerp(activation[c], 0f, dt * 2f);
+                return;
+            }
 
             // --- Relaxation Index dynamics ---
             float wander = 5f * Mathf.Sin(simTime * 0.23f) + 2.5f * Mathf.Sin(simTime * 0.61f + 1.7f);

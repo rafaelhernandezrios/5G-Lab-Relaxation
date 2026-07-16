@@ -61,13 +61,21 @@ namespace MiraiRelaxation
             eeg.CopyAverageWindow(window);
             wave.SetSamples(window);
 
+            bool standby = session.Phase == SessionPhase.Ready;
             float idx = eeg.RelaxationIndex;
-            indexLabel.text = Mathf.RoundToInt(idx).ToString();
-            UIFactory.SetAnchors(indexFill.rectTransform, 0f, 0f, Mathf.Clamp01(idx / 100f), 1f);
+            indexLabel.text = standby ? "—" : Mathf.RoundToInt(idx).ToString();
+            UIFactory.SetAnchors(indexFill.rectTransform, 0f, 0f,
+                standby ? 0f : Mathf.Clamp01(idx / 100f), 1f);
             indexFill.color = Color.Lerp(new Color(0.9f, 0.55f, 0.25f), Accent, idx / 100f);
 
             switch (session.Phase)
             {
+                case SessionPhase.Ready:
+                    envLabel.text = "Standby · 待機中";
+                    centerText.fontSize = 76;
+                    centerText.text = "5G Lab Relaxation\n<size=46>Please relax · リラックスしてください</size>";
+                    break;
+
                 case SessionPhase.Intro:
                     envLabel.text = "Calibrating… · 調整中…";
                     centerText.fontSize = 64;

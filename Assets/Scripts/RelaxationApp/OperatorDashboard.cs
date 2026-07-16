@@ -132,15 +132,19 @@ namespace MiraiRelaxation
             userCam.cullingMask &= ~(1 << Brain3DView.BrainLayer);
             povCam.cullingMask &= ~(1 << Brain3DView.BrainLayer);
 
-            // Heatmap legend
+            // Legend + controls
             var legendPanel = UIFactory.Panel(root, 0.77f, 0.05f, 0.98f, 0.375f, PanelBg);
-            UIFactory.Label(legendPanel, 0.08f, 0.80f, 1f, 0.96f,
-                "LEGEND", 17, TextDim, TextAnchor.MiddleLeft, bold: true);
-            UIFactory.Label(legendPanel, 0.08f, 0.06f, 0.95f, 0.80f,
-                "Blue → low α activity\nGreen → medium\nRed → high (relaxed)\n\n" +
-                "Frontal montage: Fp1 Fp2 F7 F8 Fz\nSimulated data (demo).\n" +
-                "Press O to hide this console.",
-                16, new Color(1f, 1f, 1f, 0.8f), TextAnchor.UpperLeft);
+            UIFactory.Label(legendPanel, 0.08f, 0.82f, 1f, 0.96f,
+                "LEGEND · 凡例", 17, TextDim, TextAnchor.MiddleLeft, bold: true);
+            UIFactory.Label(legendPanel, 0.08f, 0.40f, 0.95f, 0.82f,
+                "Blue → low α · 低\nGreen → medium · 中\nRed → high (relaxed) · 高\n" +
+                "Frontal montage · 前頭部: Fp1 Fp2 F7 F8 Fz\nSimulated data (demo) · 模擬データ",
+                15, new Color(1f, 1f, 1f, 0.8f), TextAnchor.UpperLeft);
+            UIFactory.Label(legendPanel, 0.08f, 0.28f, 1f, 0.40f,
+                "CONTROLS · 操作", 17, TextDim, TextAnchor.MiddleLeft, bold: true);
+            UIFactory.Label(legendPanel, 0.08f, 0.04f, 0.95f, 0.28f,
+                "[SPACE] start · 開始\n[R] reset · リセット\n[O] console · コンソール表示",
+                15, Accent, TextAnchor.UpperLeft);
         }
 
         void BuildHeader(RectTransform root)
@@ -201,11 +205,13 @@ namespace MiraiRelaxation
             }
 
             // --- Animated relaxation index (smooth value + gentle breathing) ---
-            dispIndex = Mathf.Lerp(dispIndex, eeg.RelaxationIndex, dt * 5f);
-            indexText.text = Mathf.RoundToInt(dispIndex).ToString();
+            bool standby = session.Phase == SessionPhase.Ready;
+            dispIndex = Mathf.Lerp(dispIndex, standby ? 50f : eeg.RelaxationIndex, dt * 5f);
+            indexText.text = standby ? "—" : Mathf.RoundToInt(dispIndex).ToString();
             indexText.color = Color.Lerp(Warm, Accent, dispIndex / 100f);
             indexTextRt.localScale = Vector3.one * (1f + 0.03f * Mathf.Sin(Time.time * 2.2f));
-            UIFactory.SetAnchors(indexFill.rectTransform, 0f, 0f, Mathf.Clamp01(dispIndex / 100f), 1f);
+            UIFactory.SetAnchors(indexFill.rectTransform, 0f, 0f,
+                standby ? 0f : Mathf.Clamp01(dispIndex / 100f), 1f);
             indexFill.color = indexText.color;
 
             // --- Blinking LIVE dot ---
@@ -234,6 +240,13 @@ namespace MiraiRelaxation
             float progress = 0f;
             switch (session.Phase)
             {
+                case SessionPhase.Ready:
+                    phaseText.text = "STANDBY · 待機";
+                    phaseText.color = Color.Lerp(Accent, Color.white,
+                        0.5f + 0.5f * Mathf.Sin(Time.time * 3f)); // "press start" pulse
+                    statusText.text = "Ready — press SPACE to start · スペースキーで開始 ([R] reset)";
+                    break;
+
                 case SessionPhase.Intro:
                     phaseText.text = "CALIBRATING";
                     statusText.text = $"Simulated calibration… {session.PhaseRemaining:0}s";
@@ -261,14 +274,13 @@ namespace MiraiRelaxation
                     progress = 1f - session.PhaseRemaining / SessionConfig.WinnerSeconds;
                     break;
                 case SessionPhase.Finished:
-                    phaseText.text = "FINISHED";
+                    phaseText.text = "FINISHED · 終了";
                     phaseText.color = Accent;
-                    statusText.text = "Session complete.";
+                    statusText.text = "Session complete — press SPACE for a new session · スペースで再開";
                     progress = 1f;
                     break;
             }
-            if (session.Phase != SessionPhase.Countdown && session.Phase != SessionPhase.Winner
-                && session.Phase != SessionPhase.Finished)
+            if (session.Phase == SessionPhase.Intro || session.Phase == SessionPhase.Video)
                 phaseText.color = Accent;
             UIFactory.SetAnchors(progressFill.rectTransform, 0f, 0f, Mathf.Clamp01(progress), 1f);
         }

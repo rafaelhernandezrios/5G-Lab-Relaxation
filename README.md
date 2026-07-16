@@ -94,11 +94,21 @@ On the Windows PC:
 5. Run: start Quest Link in the headset first, then launch the .exe — the
    monitor shows the operator console, the headset shows the experience.
 
+## Operator controls (keyboard)
+
+The app starts in **standby** (flat EEG, dark scene) and waits for the operator:
+
+| Key | Action |
+|---|---|
+| **SPACE** | Start the session (or start a new one after it finishes) |
+| **R** | Reset to standby — clears all EEG data and re-shuffles profiles |
+| **O** | Show/hide the operator console |
+
 ## Testing in the Editor (no headset)
 
 Press **Play** without the Quest connected: the Game window shows the operator
 console (including the user-view panel). Hold **right-click and drag** to look
-around. Press **O** to hide/show the console.
+around. Press **SPACE** to start the session.
 
 ## Full demo (user in Quest + operator on PC) — recommended
 

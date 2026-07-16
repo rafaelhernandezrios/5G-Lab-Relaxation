@@ -180,8 +180,6 @@ namespace MiraiRelaxation
                 return;
             }
 #endif
-            d.player.frameReady -= PrimePause;
-            d.player.sendFrameReadyEvents = false;
             d.player.Stop();
             d.player.url = path;
             d.player.Prepare();
@@ -208,20 +206,12 @@ namespace MiraiRelaxation
 
             if (playRequest == d.env) { Show(d); return; }
 
-            // Prime the decoder: play muted until the first frame is decoded,
-            // then pause. When this deck is shown later, playback resumes with
-            // a frame already on screen (no black/frozen start).
+            // Prime the decoder: keep playing muted (never pause — on Windows a
+            // Pause/Play cycle stops frames reaching the RenderTexture until the
+            // next loop). When this deck is shown, we just unmute: the video is
+            // already rolling, so the switch is seamless.
             d.player.SetDirectAudioMute(0, true);
-            d.player.sendFrameReadyEvents = true;
-            d.player.frameReady += PrimePause;
             d.player.Play();
-        }
-
-        static void PrimePause(VideoPlayer vp, long frame)
-        {
-            vp.frameReady -= PrimePause;
-            vp.sendFrameReadyEvents = false;
-            vp.Pause();
         }
 
         void Show(Deck d)
@@ -229,9 +219,7 @@ namespace MiraiRelaxation
             StopOthers(d);
             placeholderCanvas.gameObject.SetActive(false);
 
-            // Cancel any pending priming state and restore audio.
-            d.player.frameReady -= PrimePause;
-            d.player.sendFrameReadyEvents = false;
+            // Unmute (the deck may have been playing silently while primed).
             d.player.SetDirectAudioMute(0, false);
 
             float aspect = (float)d.rt.width / d.rt.height;
@@ -252,7 +240,7 @@ namespace MiraiRelaxation
                 quad.gameObject.SetActive(true);
             }
 
-            d.player.Play(); // resumes instantly if the deck was primed-paused
+            if (!d.player.isPlaying) d.player.Play();
             activeDeck = System.Array.IndexOf(decks, d);
             playRequest = -1;
         }
@@ -265,8 +253,6 @@ namespace MiraiRelaxation
                 if (d == except) continue;
                 if (i == activeDeck || d.player.isPlaying)
                 {
-                    d.player.frameReady -= PrimePause;
-                    d.player.sendFrameReadyEvents = false;
                     d.player.Stop();
                     d.env = -1; d.ready = false; d.missing = false;
                 }
