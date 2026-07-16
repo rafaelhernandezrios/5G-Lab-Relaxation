@@ -102,9 +102,9 @@ namespace MiraiRelaxation
                     "—", 18, Color.white, TextAnchor.MiddleRight, bold: true);
             }
 
-            // --- Right column: 8 EEG channels ---
+            // --- Right column: EEG channels ---
             UIFactory.Label(root, 0.52f, 0.885f, 0.98f, 0.92f,
-                "EEG SIGNALS · 脳波 8 CHANNELS (AURA)", 18, TextDim, TextAnchor.MiddleLeft, bold: true);
+                "EEG SIGNALS · 脳波 5 CHANNELS · FRONTAL (AURA)", 18, TextDim, TextAnchor.MiddleLeft, bold: true);
             var chPanel = UIFactory.Panel(root, 0.52f, 0.40f, 0.98f, 0.885f, PanelBg);
             for (int c = 0; c < EEGSimulator.Channels; c++)
             {
@@ -117,15 +117,20 @@ namespace MiraiRelaxation
                 channelWaves[c].thickness = 1.6f;
             }
 
-            // --- Brain heatmap ---
+            // --- 3D brain with projected heatmap ---
             var heatPanel = UIFactory.Panel(root, 0.52f, 0.05f, 0.75f, 0.375f, PanelBg);
             UIFactory.Label(heatPanel, 0.05f, 0.86f, 1f, 0.99f,
-                "ACTIVITY MAP (α) · 活動マップ", 16, TextDim, TextAnchor.MiddleLeft, bold: true);
-            UIFactory.Label(heatPanel, 0f, 0.74f, 1f, 0.86f,
-                "▲ nose", 13, TextDim, TextAnchor.MiddleCenter);
-            var heatImg = UIFactory.Raw(heatPanel, 0.28f, 0.04f, 0.72f, 0.74f);
-            var heat = heatImg.gameObject.AddComponent<BrainHeatmap>();
-            heat.Init(eeg, heatImg);
+                "BRAIN ACTIVITY (α) · 脳活動", 16, TextDim, TextAnchor.MiddleLeft, bold: true);
+            var heat = gameObject.AddComponent<BrainHeatmap>();
+            heat.Init(eeg);
+            var brainView = gameObject.AddComponent<Brain3DView>();
+            var brainRt = brainView.Init(heat);
+            var brainImg = UIFactory.Raw(heatPanel, 0.10f, 0.03f, 0.90f, 0.85f);
+            brainImg.texture = brainRt;
+
+            // Keep the brain view out of the user's cameras.
+            userCam.cullingMask &= ~(1 << Brain3DView.BrainLayer);
+            povCam.cullingMask &= ~(1 << Brain3DView.BrainLayer);
 
             // Heatmap legend
             var legendPanel = UIFactory.Panel(root, 0.77f, 0.05f, 0.98f, 0.375f, PanelBg);
@@ -133,7 +138,8 @@ namespace MiraiRelaxation
                 "LEGEND", 17, TextDim, TextAnchor.MiddleLeft, bold: true);
             UIFactory.Label(legendPanel, 0.08f, 0.06f, 0.95f, 0.80f,
                 "Blue → low α activity\nGreen → medium\nRed → high (relaxed)\n\n" +
-                "Simulated data (demo).\nPress O to hide this console.",
+                "Frontal montage: Fp1 Fp2 F7 F8 Fz\nSimulated data (demo).\n" +
+                "Press O to hide this console.",
                 16, new Color(1f, 1f, 1f, 0.8f), TextAnchor.UpperLeft);
         }
 

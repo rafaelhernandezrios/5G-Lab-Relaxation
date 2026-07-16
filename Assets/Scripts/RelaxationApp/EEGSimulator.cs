@@ -3,21 +3,23 @@ using UnityEngine;
 namespace MiraiRelaxation
 {
     /// <summary>
-    /// 8-channel EEG simulator (AURA-style headband) at 250 Hz.
-    /// Generates a plausible signal (delta/theta/alpha/beta bands + noise) and
-    /// a Relaxation Index (0-100) that converges to the active environment's
-    /// profile. The whole app (headset HUD and operator console) reads from
-    /// here, so both views are always in sync.
+    /// 5-channel frontal EEG simulator (AURA headband, frontal montage:
+    /// Fp1, Fp2, F7, F8, Fz) at 250 Hz. Generates a plausible signal
+    /// (delta/theta/alpha/beta bands + noise) and a Relaxation Index (0-100)
+    /// that converges to the active environment's profile. The whole app
+    /// (headset HUD and operator console) reads from here, so both views are
+    /// always in sync.
     /// </summary>
     public class EEGSimulator : MonoBehaviour
     {
-        public const int Channels    = 8;
+        public const int Channels    = 5;
         public const int SampleRate  = 250;
         public const int WindowSize  = 500; // 2 s visible per channel
 
-        // "Posterior" weight of each channel: alpha activity (relaxation)
-        // dominates in parietal/occipital regions, as in a real EEG.
-        static readonly float[] PosteriorWeight = { 0.20f, 0.20f, 0.45f, 0.45f, 0.75f, 0.75f, 1f, 1f };
+        // Relative alpha responsiveness per channel (Fp1, Fp2, F7, F8, Fz):
+        // midline/lateral frontal sites react a bit more than the prefrontal
+        // pair, so the heatmap has a believable frontal spatial pattern.
+        static readonly float[] ChannelWeight = { 0.55f, 0.55f, 0.80f, 0.80f, 1f };
 
         readonly float[][] buffers = new float[Channels][];
         readonly int[] heads = new int[Channels];
@@ -129,7 +131,7 @@ namespace MiraiRelaxation
                 float t = (float)Time.timeAsDouble + s / (float)SampleRate;
                 for (int c = 0; c < Channels; c++)
                 {
-                    float alphaAmp = 0.25f + relax * 1.1f * PosteriorWeight[c];
+                    float alphaAmp = 0.25f + relax * 1.1f * ChannelWeight[c];
                     float betaAmp  = 0.85f - relax * 0.55f;
                     int p = c * 4;
                     float v =
@@ -146,7 +148,7 @@ namespace MiraiRelaxation
             // --- Per-channel activation for the heatmap ---
             for (int c = 0; c < Channels; c++)
             {
-                float targetAct = Mathf.Clamp01(0.18f + relax * PosteriorWeight[c] * 0.85f
+                float targetAct = Mathf.Clamp01(0.18f + relax * ChannelWeight[c] * 0.85f
                                                 + Mathf.PerlinNoise(simTime * 0.5f, c * 3.7f) * 0.15f);
                 activation[c] = Mathf.Lerp(activation[c], targetAct, dt * 3f);
             }

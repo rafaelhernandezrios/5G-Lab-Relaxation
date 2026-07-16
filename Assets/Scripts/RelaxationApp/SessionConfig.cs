@@ -58,10 +58,10 @@ namespace MiraiRelaxation
         public const int   CountdownFrom = 8;    // countdown 8 → 0
         public const float WinnerSeconds = 30f;  // winning video
 
-        // Labels of the 8 simulated channels (AURA-style montage, 10-20 system).
+        // Labels of the 5 simulated channels (AURA frontal montage, 10-20 system).
         public static readonly string[] ChannelNames =
         {
-            "Fp1", "Fp2", "C3", "C4", "P3", "P4", "O1", "O2"
+            "Fp1", "Fp2", "F7", "F8", "Fz"
         };
 
         /// <summary>Bilingual label, e.g. "Beach · ビーチ".</summary>

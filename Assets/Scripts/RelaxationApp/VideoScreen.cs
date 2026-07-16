@@ -97,7 +97,8 @@ namespace MiraiRelaxation
             d.audio.playOnAwake = false;
             d.player.playOnAwake = false;
             d.player.isLooping = true;
-            d.player.skipOnDrop = true;  // let video jump forward to stay in sync with audio
+            d.player.skipOnDrop = true;        // let video jump forward to stay in sync with audio
+            d.player.waitForFirstFrame = true; // do not start audio before the first frame is out
             d.player.renderMode = VideoRenderMode.RenderTexture;
             d.player.audioOutputMode = VideoAudioOutputMode.AudioSource;
             d.player.controlledAudioTrackCount = 1;
@@ -180,6 +181,8 @@ namespace MiraiRelaxation
                 return;
             }
 #endif
+            d.player.frameReady -= PrimePause;
+            d.player.sendFrameReadyEvents = false;
             d.player.Stop();
             d.player.url = path;
             d.player.Prepare();
@@ -204,13 +207,33 @@ namespace MiraiRelaxation
             d.player.targetTexture = d.rt;
             d.ready = true;
 
-            if (playRequest == d.env) Show(d);
+            if (playRequest == d.env) { Show(d); return; }
+
+            // Prime the decoder: play muted until the first frame is decoded,
+            // then pause. When this deck is shown later, playback resumes with
+            // a frame already on screen (no black/frozen start).
+            d.audio.mute = true;
+            d.player.sendFrameReadyEvents = true;
+            d.player.frameReady += PrimePause;
+            d.player.Play();
+        }
+
+        static void PrimePause(VideoPlayer vp, long frame)
+        {
+            vp.frameReady -= PrimePause;
+            vp.sendFrameReadyEvents = false;
+            vp.Pause();
         }
 
         void Show(Deck d)
         {
             StopOthers(d);
             placeholderCanvas.gameObject.SetActive(false);
+
+            // Cancel any pending priming state and restore audio.
+            d.player.frameReady -= PrimePause;
+            d.player.sendFrameReadyEvents = false;
+            d.audio.mute = false;
 
             float aspect = (float)d.rt.width / d.rt.height;
             if (SessionConfig.Force360 || aspect > 1.85f) // 360 equirectangular
@@ -230,7 +253,7 @@ namespace MiraiRelaxation
                 quad.gameObject.SetActive(true);
             }
 
-            d.player.Play();
+            d.player.Play(); // resumes instantly if the deck was primed-paused
             activeDeck = System.Array.IndexOf(decks, d);
             playRequest = -1;
         }
@@ -243,6 +266,8 @@ namespace MiraiRelaxation
                 if (d == except) continue;
                 if (i == activeDeck || d.player.isPlaying)
                 {
+                    d.player.frameReady -= PrimePause;
+                    d.player.sendFrameReadyEvents = false;
                     d.player.Stop();
                     d.env = -1; d.ready = false; d.missing = false;
                 }
