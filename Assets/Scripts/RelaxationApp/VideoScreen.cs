@@ -5,21 +5,34 @@ using UnityEngine.Video;
 namespace MiraiRelaxation
 {
     /// <summary>
-    /// Plays the environment videos. Projection mode:
-    ///  - SessionConfig.Force360 = true  → always 360 equirectangular (skybox).
-    ///  - otherwise auto-detect: aspect ~2:1 → 360 skybox, else floating screen.
-    /// If a file is missing, shows a colored placeholder with the environment
-    /// name so the full demo still runs end to end.
+    /// Plays the environment videos using two alternating "decks" (VideoPlayer +
+    /// AudioSource + RenderTexture). While one environment plays, the next one is
+    /// prepared on the idle deck, so switching is instant — this avoids the
+    /// "audio starts but 4K video is frozen for a few seconds" decoder warm-up.
+    ///
+    /// Projection: SessionConfig.Force360 → 360 skybox; otherwise auto-detect
+    /// (aspect ~2:1 → skybox, else floating screen). Missing files show a
+    /// colored placeholder so the demo always runs end to end.
     /// </summary>
     public class VideoScreen : MonoBehaviour
     {
-        VideoPlayer player;
-        AudioSource audioSource;
-        RenderTexture rt;
+        class Deck
+        {
+            public VideoPlayer player;
+            public AudioSource audio;
+            public RenderTexture rt;
+            public int env = -1;     // environment loaded/loading on this deck
+            public bool ready;       // Prepare() completed
+            public bool missing;     // file not found / failed
+        }
 
-        Transform quad;                 // floating 16:9 screen
+        readonly Deck[] decks = new Deck[2];
+        int activeDeck = -1;
+        int playRequest = -1;        // environment requested on screen right now
+
+        Transform quad;              // floating 16:9 screen
         Material quadMaterial;
-        Material skyboxMaterial;        // Skybox/Panoramic for 360
+        Material skyboxMaterial;     // Skybox/Panoramic for 360
         Camera cam;
         UnityEngine.UI.Text placeholderLabel;
         Canvas placeholderCanvas;
@@ -49,26 +62,10 @@ namespace MiraiRelaxation
             skyboxMaterial.SetFloat("_Mapping", 1f);   // Latitude Longitude
             skyboxMaterial.SetFloat("_ImageType", 0f); // 360 degrees
 
-            // --- VideoPlayer + audio ---
-            var vpGo = new GameObject("VideoPlayer");
-            vpGo.transform.SetParent(transform, false);
-            player = vpGo.AddComponent<VideoPlayer>();
-            audioSource = vpGo.AddComponent<AudioSource>();
-            player.playOnAwake = false;
-            player.isLooping = true;
-            player.renderMode = VideoRenderMode.RenderTexture;
-            player.audioOutputMode = VideoAudioOutputMode.AudioSource;
-            player.controlledAudioTrackCount = 1;
-            player.EnableAudioTrack(0, true);
-            player.SetTargetAudioSource(0, audioSource);
-            player.prepareCompleted += OnPrepared;
-            player.errorReceived += (vp, msg) =>
-            {
-                Debug.LogWarning($"[VideoScreen] Video error: {msg}. Showing placeholder.");
-                ShowPlaceholder(pendingEnv);
-            };
+            // --- Decks ---
+            for (int i = 0; i < 2; i++) decks[i] = CreateDeck(i);
 
-            // --- Placeholder label (world-space canvas over the screen) ---
+            // --- Placeholder label ---
             placeholderCanvas = UIFactory.CreateWorldCanvas("PlaceholderLabel", transform,
                 new Vector3(0f, 1.6f, 4.4f), new Vector2(1200f, 400f), 0.004f);
             placeholderLabel = UIFactory.Label(placeholderCanvas.transform as RectTransform,
@@ -76,47 +73,136 @@ namespace MiraiRelaxation
             placeholderCanvas.gameObject.SetActive(false);
         }
 
-        int pendingEnv;
+        Deck CreateDeck(int i)
+        {
+            var go = new GameObject($"VideoDeck{i}");
+            go.transform.SetParent(transform, false);
+            var d = new Deck();
+            d.player = go.AddComponent<VideoPlayer>();
+            d.audio = go.AddComponent<AudioSource>();
+            d.audio.playOnAwake = false;
+            d.player.playOnAwake = false;
+            d.player.isLooping = true;
+            d.player.skipOnDrop = true;  // let video jump forward to stay in sync with audio
+            d.player.renderMode = VideoRenderMode.RenderTexture;
+            d.player.audioOutputMode = VideoAudioOutputMode.AudioSource;
+            d.player.controlledAudioTrackCount = 1;
+            d.player.EnableAudioTrack(0, true);
+            d.player.SetTargetAudioSource(0, d.audio);
+            d.player.prepareCompleted += _ => OnDeckPrepared(d);
+            d.player.errorReceived += (_, msg) =>
+            {
+                Debug.LogWarning($"[VideoScreen] Video error on {SessionConfig.VideoFiles[Mathf.Max(0, d.env)]}: {msg}");
+                d.missing = true;
+                d.ready = false;
+                if (playRequest == d.env) ShowPlaceholder(d.env);
+            };
+            return d;
+        }
+
+        /// <summary>Starts preparing an environment in the background (no visual change).</summary>
+        public void PreloadEnvironment(int env)
+        {
+            if (env < 0 || env >= SessionConfig.VideoFiles.Length) return;
+            foreach (var d in decks) if (d.env == env) return; // already loaded/loading
+            var deck = PickIdleDeck();
+            if (deck != null) LoadDeck(deck, env);
+        }
 
         public void PlayEnvironment(int env)
         {
-            StopAllPlayback();
-            pendingEnv = env;
+            playRequest = env;
+
+            Deck target = null;
+            foreach (var d in decks) if (d.env == env) target = d;
+            if (target == null)
+            {
+                target = PickIdleDeck() ?? decks[0];
+                LoadDeck(target, env);
+            }
+
+            if (target.missing) { StopOthers(null); ShowPlaceholder(env); return; }
+            if (target.ready) Show(target);
+            // Otherwise OnDeckPrepared() will call Show() when it finishes,
+            // because playRequest matches this deck's environment.
+        }
+
+        public void ShowNeutral()
+        {
+            playRequest = -1;
+            if (activeDeck >= 0)
+            {
+                var d = decks[activeDeck];
+                d.player.Stop();
+                d.env = -1; d.ready = false; d.missing = false;
+                activeDeck = -1;
+            }
+            quad.gameObject.SetActive(false);
+            placeholderCanvas.gameObject.SetActive(false);
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = NeutralBackground;
+        }
+
+        Deck PickIdleDeck()
+        {
+            for (int i = 0; i < 2; i++)
+                if (i != activeDeck) return decks[i];
+            return null;
+        }
+
+        void LoadDeck(Deck d, int env)
+        {
+            d.env = env;
+            d.ready = false;
+            d.missing = false;
 
             string path = Path.Combine(Application.streamingAssetsPath, "Videos",
                                        SessionConfig.VideoFiles[env]);
-
 #if !UNITY_ANDROID || UNITY_EDITOR
             if (!File.Exists(path))
             {
-                ShowPlaceholder(env);
+                d.missing = true;
+                if (playRequest == env) ShowPlaceholder(env);
                 return;
             }
 #endif
-            player.url = path;
-            player.Prepare();
+            d.player.Stop();
+            d.player.url = path;
+            d.player.Prepare();
         }
 
-        void OnPrepared(VideoPlayer vp)
+        void OnDeckPrepared(Deck d)
         {
-            int w = (int)vp.width, h = (int)vp.height;
-            if (w <= 0 || h <= 0) { ShowPlaceholder(pendingEnv); return; }
-
-            if (rt == null || rt.width != w || rt.height != h)
+            int w = (int)d.player.width, h = (int)d.player.height;
+            if (w <= 0 || h <= 0)
             {
-                if (rt != null) rt.Release();
-                rt = new RenderTexture(w, h, 0);
-                rt.Create();
+                d.missing = true;
+                if (playRequest == d.env) ShowPlaceholder(d.env);
+                return;
             }
-            vp.targetTexture = rt;
 
-            float aspect = (float)w / h;
+            if (d.rt == null || d.rt.width != w || d.rt.height != h)
+            {
+                if (d.rt != null) d.rt.Release();
+                d.rt = new RenderTexture(w, h, 0);
+                d.rt.Create();
+            }
+            d.player.targetTexture = d.rt;
+            d.ready = true;
+
+            if (playRequest == d.env) Show(d);
+        }
+
+        void Show(Deck d)
+        {
+            StopOthers(d);
             placeholderCanvas.gameObject.SetActive(false);
 
+            float aspect = (float)d.rt.width / d.rt.height;
             if (SessionConfig.Force360 || aspect > 1.85f) // 360 equirectangular
             {
                 quad.gameObject.SetActive(false);
-                skyboxMaterial.mainTexture = rt;
+                skyboxMaterial.mainTexture = d.rt;
                 RenderSettings.skybox = skyboxMaterial;
                 cam.clearFlags = CameraClearFlags.Skybox;
             }
@@ -124,12 +210,30 @@ namespace MiraiRelaxation
             {
                 cam.clearFlags = CameraClearFlags.SolidColor;
                 cam.backgroundColor = NeutralBackground;
-                quadMaterial.mainTexture = rt;
+                quadMaterial.mainTexture = d.rt;
                 float width = 6.4f;
                 quad.localScale = new Vector3(width, width / aspect, 1f);
                 quad.gameObject.SetActive(true);
             }
-            vp.Play();
+
+            d.player.Play();
+            activeDeck = System.Array.IndexOf(decks, d);
+            playRequest = -1;
+        }
+
+        void StopOthers(Deck except)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                var d = decks[i];
+                if (d == except) continue;
+                if (i == activeDeck || d.player.isPlaying)
+                {
+                    d.player.Stop();
+                    d.env = -1; d.ready = false; d.missing = false;
+                }
+            }
+            if (except == null) activeDeck = -1;
         }
 
         void ShowPlaceholder(int env)
@@ -141,20 +245,7 @@ namespace MiraiRelaxation
             placeholderLabel.text = $"{SessionConfig.EnvironmentLabel(env)}\n" +
                 $"<size=40>(video not found: StreamingAssets/Videos/{SessionConfig.VideoFiles[env]})</size>";
             placeholderCanvas.gameObject.SetActive(true);
-        }
-
-        public void ShowNeutral()
-        {
-            StopAllPlayback();
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = NeutralBackground;
-        }
-
-        void StopAllPlayback()
-        {
-            if (player != null && (player.isPlaying || player.isPrepared)) player.Stop();
-            quad.gameObject.SetActive(false);
-            placeholderCanvas.gameObject.SetActive(false);
+            playRequest = -1;
         }
     }
 }

@@ -140,6 +140,40 @@ namespace MiraiRelaxation
             return w;
         }
 
+        static Sprite circleSprite;
+        /// <summary>Small anti-aliased white circle (for dots / rounded indicators).</summary>
+        public static Sprite CircleSprite
+        {
+            get
+            {
+                if (circleSprite != null) return circleSprite;
+                const int S = 32;
+                var tex = new Texture2D(S, S, TextureFormat.RGBA32, false);
+                float c = (S - 1) * 0.5f;
+                var px = new Color32[S * S];
+                for (int y = 0; y < S; y++)
+                    for (int x = 0; x < S; x++)
+                    {
+                        float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c));
+                        float a = Mathf.Clamp01(c - d + 0.5f);
+                        px[y * S + x] = new Color32(255, 255, 255, (byte)(a * 255));
+                    }
+                tex.SetPixels32(px);
+                tex.Apply(false);
+                circleSprite = Sprite.Create(tex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f));
+                return circleSprite;
+            }
+        }
+
+        public static Image Dot(RectTransform parent,
+            float xMin, float yMin, float xMax, float yMax, Color color)
+        {
+            var img = Bar(parent, xMin, yMin, xMax, yMax, color);
+            img.sprite = CircleSprite;
+            img.preserveAspect = true;
+            return img;
+        }
+
         public static void SetAnchors(RectTransform rt,
             float xMin, float yMin, float xMax, float yMax, float padding = 0f)
         {

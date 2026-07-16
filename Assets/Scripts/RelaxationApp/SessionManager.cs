@@ -32,6 +32,7 @@ namespace MiraiRelaxation
             // --- Intro / simulated calibration ---
             Phase = SessionPhase.Intro;
             screen.ShowNeutral();
+            screen.PreloadEnvironment(0);   // first video ready before the intro ends
             yield return Timed(SessionConfig.IntroSeconds);
 
             // --- Environment carousel ---
@@ -41,6 +42,7 @@ namespace MiraiRelaxation
                 CurrentVideo = i;
                 eeg.SetEnvironment(i);
                 screen.PlayEnvironment(i);
+                screen.PreloadEnvironment(i + 1);  // prepare the next one on the idle deck
                 yield return Timed(SessionConfig.VideoSeconds);
                 eeg.StopRecording();
             }
@@ -49,6 +51,9 @@ namespace MiraiRelaxation
             Phase = SessionPhase.Countdown;
             CurrentVideo = -1;
             screen.ShowNeutral();
+            // All data is in: pick the winner now and preload it during the countdown.
+            WinnerIndex = eeg.GetWinner();
+            screen.PreloadEnvironment(WinnerIndex);
             for (int n = SessionConfig.CountdownFrom; n >= 0; n--)
             {
                 CountdownValue = n;
@@ -56,7 +61,6 @@ namespace MiraiRelaxation
             }
 
             // --- Winner video ---
-            WinnerIndex = eeg.GetWinner();
             Phase = SessionPhase.Winner;
             eeg.SetEnvironment(WinnerIndex, record: false);
             screen.PlayEnvironment(WinnerIndex);

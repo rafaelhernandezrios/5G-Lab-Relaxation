@@ -75,6 +75,25 @@ Yu Gothic/Meiryo on Windows, Noto Sans CJK on Android/Quest). If Japanese shows
 as squares on some device, drop any Japanese-capable `.ttf` into
 `Assets/Resources/` named **`AppFont.ttf`** — it takes priority.
 
+## Institute logo (operator console)
+
+Save the institute logo as **`Assets/Resources/MiraiLogo.png`** (PNG with
+transparent background recommended) — it appears automatically in the console
+header. Without the file, a styled "MIRAI" text mark is shown instead.
+
+## Building the Windows .exe
+
+On the Windows PC:
+
+1. `File → Build Profiles` (Unity 6) → select **Windows**.
+2. In **Scene List**, click *Add Open Scenes* if the list is empty.
+3. **Build** → choose an empty output folder (e.g. `Builds/Win64`).
+4. Result: `5G-Lab-Relaxation.exe` + `..._Data/` folder (the videos are copied
+   automatically into `..._Data/StreamingAssets/Videos/`). Ship the whole
+   folder, not just the .exe.
+5. Run: start Quest Link in the headset first, then launch the .exe — the
+   monitor shows the operator console, the headset shows the experience.
+
 ## Testing in the Editor (no headset)
 
 Press **Play** without the Quest connected: the Game window shows the operator

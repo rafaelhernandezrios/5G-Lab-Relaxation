@@ -4,82 +4,87 @@ using UnityEngine.UI;
 namespace MiraiRelaxation
 {
     /// <summary>
-    /// Operator console. It is a Screen Space Overlay canvas: in VR these are
-    /// drawn only on the desktop window, never inside the headset, so the user
-    /// never sees it. Shows:
-    ///  - what the user sees (POV camera → RenderTexture),
-    ///  - the 8 EEG channels with labels,
-    ///  - the brain heatmap,
-    ///  - the Relaxation Index and live per-environment scores.
-    /// Press O to show/hide. Only exists in PC/Editor builds.
+    /// Operator console (Screen Space Overlay canvas: drawn only on the desktop
+    /// window, never inside the headset). Shows the user's POV, the 8 EEG
+    /// channels, the brain heatmap, the Relaxation Index and live scores.
+    ///
+    /// Branding: drop the institute logo as Assets/Resources/MiraiLogo.png
+    /// (transparent background recommended) and it appears in the header;
+    /// otherwise a styled text mark is used.
+    ///
+    /// Press O to show/hide. PC/Editor builds only.
     /// </summary>
     public class OperatorDashboard : MonoBehaviour
     {
         SessionManager session;
         EEGSimulator eeg;
+        Camera userCam, povCam;
 
         Canvas canvas;
         Text statusText, indexText, phaseText;
-        Image indexFill;
+        Image indexFill, liveDot, progressFill;
+        RectTransform indexTextRt;
         readonly WaveformGraphic[] channelWaves = new WaveformGraphic[EEGSimulator.Channels];
         readonly float[] window = new float[300];
         Text[] scoreValues;
         Image[] scoreFills;
+        float dispIndex = 50f;
+        readonly float[] dispMeans = new float[5];
 
-        static readonly Color Bg      = new Color(0.055f, 0.075f, 0.10f, 0.98f);
-        static readonly Color PanelBg = new Color(0.09f, 0.12f, 0.16f, 1f);
+        static readonly Color Bg      = new Color(0.045f, 0.06f, 0.09f, 0.99f);
+        static readonly Color PanelBg = new Color(0.085f, 0.115f, 0.155f, 1f);
         static readonly Color Accent  = new Color(0.30f, 0.85f, 0.75f);
+        static readonly Color Warm    = new Color(0.95f, 0.60f, 0.25f);
         static readonly Color TextDim = new Color(1f, 1f, 1f, 0.55f);
 
         public void Init(Camera userCamera, SessionManager sessionManager, EEGSimulator eegSim)
         {
             session = sessionManager;
             eeg = eegSim;
+            userCam = userCamera;
 
             // --- POV camera: mirrors the user's view into a RenderTexture ---
             var povRt = new RenderTexture(1280, 720, 16);
             var povGo = new GameObject("POVCamera");
             povGo.transform.SetParent(userCamera.transform, false);
-            var pov = povGo.AddComponent<Camera>();
-            pov.CopyFrom(userCamera);
-            pov.stereoTargetEye = StereoTargetEyeMask.None;
-            pov.fieldOfView = 80f;
-            pov.targetTexture = povRt;
-            pov.depth = -10;
+            povCam = povGo.AddComponent<Camera>();
+            povCam.CopyFrom(userCamera);
+            povCam.stereoTargetEye = StereoTargetEyeMask.None;
+            povCam.fieldOfView = 80f;
+            povCam.targetTexture = povRt;
+            povCam.depth = -10;
 
             // --- Canvas ---
             canvas = UIFactory.CreateOverlayCanvas("OperatorDashboard");
             var root = canvas.transform as RectTransform;
             UIFactory.Panel(root, 0f, 0f, 1f, 1f, Bg);
 
-            // Header
-            var header = UIFactory.Panel(root, 0f, 0.93f, 1f, 1f, PanelBg);
-            UIFactory.Label(header, 0.01f, 0f, 0.6f, 1f,
-                "MIRAI · 5G Lab Relaxation — Operator Console オペレーター (EEG AURA · simulated)",
-                22, Color.white, TextAnchor.MiddleLeft, bold: true);
-            phaseText = UIFactory.Label(header, 0.6f, 0f, 0.99f, 1f,
-                "", 22, Accent, TextAnchor.MiddleRight, bold: true);
+            BuildHeader(root);
 
-            // --- Left column: POV + status ---
-            UIFactory.Label(root, 0.02f, 0.885f, 0.48f, 0.925f,
+            // --- Left column: POV + progress + status ---
+            UIFactory.Label(root, 0.02f, 0.885f, 0.48f, 0.92f,
                 "USER VIEW · ユーザー視点", 18, TextDim, TextAnchor.MiddleLeft, bold: true);
             var povPanel = UIFactory.Panel(root, 0.02f, 0.40f, 0.48f, 0.885f, PanelBg);
             var povImg = UIFactory.Raw(povPanel, 0f, 0f, 1f, 1f, padding: 4f);
             povImg.texture = povRt;
-            statusText = UIFactory.Label(root, 0.02f, 0.355f, 0.48f, 0.40f,
+
+            var progressBg = UIFactory.Panel(root, 0.02f, 0.385f, 0.48f, 0.397f, new Color(1f, 1f, 1f, 0.10f));
+            progressFill = UIFactory.Bar(progressBg, 0f, 0f, 0f, 1f, Accent);
+            statusText = UIFactory.Label(root, 0.02f, 0.34f, 0.48f, 0.383f,
                 "", 20, Color.white, TextAnchor.MiddleLeft);
 
             // Large relaxation index
-            var idxPanel = UIFactory.Panel(root, 0.02f, 0.05f, 0.23f, 0.33f, PanelBg);
-            UIFactory.Label(idxPanel, 0f, 0.72f, 1f, 0.98f,
+            var idxPanel = UIFactory.Panel(root, 0.02f, 0.05f, 0.23f, 0.32f, PanelBg);
+            UIFactory.Label(idxPanel, 0f, 0.74f, 1f, 0.98f,
                 "RELAXATION INDEX\nリラックス指数", 15, TextDim, TextAnchor.MiddleCenter, bold: true);
-            indexText = UIFactory.Label(idxPanel, 0f, 0.22f, 1f, 0.70f,
+            indexText = UIFactory.Label(idxPanel, 0f, 0.22f, 1f, 0.72f,
                 "50", 68, Accent, TextAnchor.MiddleCenter, bold: true);
+            indexTextRt = indexText.rectTransform;
             var idxBarBg = UIFactory.Panel(idxPanel, 0.08f, 0.08f, 0.92f, 0.18f, new Color(1f, 1f, 1f, 0.1f));
             indexFill = UIFactory.Bar(idxBarBg, 0f, 0f, 0.5f, 1f, Accent);
 
             // Per-environment scores
-            var scorePanel = UIFactory.Panel(root, 0.25f, 0.05f, 0.48f, 0.33f, PanelBg);
+            var scorePanel = UIFactory.Panel(root, 0.25f, 0.05f, 0.48f, 0.32f, PanelBg);
             UIFactory.Label(scorePanel, 0.05f, 0.86f, 1f, 0.99f,
                 "AVERAGE PER ENVIRONMENT · 環境別平均", 16, TextDim, TextAnchor.MiddleLeft, bold: true);
             int envs = SessionConfig.EnvironmentNames.Length;
@@ -98,7 +103,7 @@ namespace MiraiRelaxation
             }
 
             // --- Right column: 8 EEG channels ---
-            UIFactory.Label(root, 0.52f, 0.885f, 0.98f, 0.925f,
+            UIFactory.Label(root, 0.52f, 0.885f, 0.98f, 0.92f,
                 "EEG SIGNALS · 脳波 8 CHANNELS (AURA)", 18, TextDim, TextAnchor.MiddleLeft, bold: true);
             var chPanel = UIFactory.Panel(root, 0.52f, 0.40f, 0.98f, 0.885f, PanelBg);
             for (int c = 0; c < EEGSimulator.Channels; c++)
@@ -132,13 +137,56 @@ namespace MiraiRelaxation
                 16, new Color(1f, 1f, 1f, 0.8f), TextAnchor.UpperLeft);
         }
 
+        void BuildHeader(RectTransform root)
+        {
+            var header = UIFactory.Panel(root, 0f, 0.93f, 1f, 1f, PanelBg);
+            UIFactory.Panel(root, 0f, 0.925f, 1f, 0.932f, Accent * 0.8f); // accent underline
+
+            float titleStart = 0.012f;
+            var logoTex = Resources.Load<Texture2D>("MiraiLogo");
+            if (logoTex != null)
+            {
+                var logo = UIFactory.Raw(header, 0.006f, 0.12f, 0.075f, 0.88f);
+                logo.texture = logoTex;
+                var fitter = logo.gameObject.AddComponent<AspectRatioFitter>();
+                fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+                fitter.aspectRatio = (float)logoTex.width / logoTex.height;
+                titleStart = 0.085f;
+            }
+            else
+            {
+                UIFactory.Label(header, 0.006f, 0f, 0.07f, 1f,
+                    "MIRAI", 26, Accent, TextAnchor.MiddleLeft, bold: true);
+                titleStart = 0.075f;
+            }
+
+            UIFactory.Label(header, titleStart, 0.45f, 0.62f, 1f,
+                "5G Lab Relaxation — Operator Console", 22, Color.white, TextAnchor.LowerLeft, bold: true);
+            UIFactory.Label(header, titleStart, 0f, 0.62f, 0.45f,
+                "Mirai Innovation Research Institute · EEG AURA (simulated)",
+                14, TextDim, TextAnchor.UpperLeft);
+
+            liveDot = UIFactory.Dot(header, 0.63f, 0.36f, 0.648f, 0.64f, new Color(1f, 0.3f, 0.3f));
+            UIFactory.Label(header, 0.655f, 0f, 0.73f, 1f,
+                "LIVE", 18, new Color(1f, 0.45f, 0.45f), TextAnchor.MiddleLeft, bold: true);
+            phaseText = UIFactory.Label(header, 0.73f, 0f, 0.99f, 1f,
+                "", 22, Accent, TextAnchor.MiddleRight, bold: true);
+        }
+
         void Update()
         {
             if (session == null) return;
 
             if (Input.GetKeyDown(KeyCode.O))
                 canvas.enabled = !canvas.enabled;
+
+            // Keep the POV camera rendering the same background as the user's
+            // camera (skybox video vs solid color) — otherwise it shows black.
+            povCam.clearFlags = userCam.clearFlags;
+            povCam.backgroundColor = userCam.backgroundColor;
+
             if (!canvas.enabled) return;
+            float dt = Time.deltaTime;
 
             for (int c = 0; c < EEGSimulator.Channels; c++)
             {
@@ -146,47 +194,77 @@ namespace MiraiRelaxation
                 channelWaves[c].SetSamples(window);
             }
 
-            float idx = eeg.RelaxationIndex;
-            indexText.text = Mathf.RoundToInt(idx).ToString();
-            UIFactory.SetAnchors(indexFill.rectTransform, 0f, 0f, Mathf.Clamp01(idx / 100f), 1f);
+            // --- Animated relaxation index (smooth value + gentle breathing) ---
+            dispIndex = Mathf.Lerp(dispIndex, eeg.RelaxationIndex, dt * 5f);
+            indexText.text = Mathf.RoundToInt(dispIndex).ToString();
+            indexText.color = Color.Lerp(Warm, Accent, dispIndex / 100f);
+            indexTextRt.localScale = Vector3.one * (1f + 0.03f * Mathf.Sin(Time.time * 2.2f));
+            UIFactory.SetAnchors(indexFill.rectTransform, 0f, 0f, Mathf.Clamp01(dispIndex / 100f), 1f);
+            indexFill.color = indexText.color;
 
+            // --- Blinking LIVE dot ---
+            var dotC = liveDot.color;
+            dotC.a = 0.35f + 0.65f * Mathf.Abs(Mathf.Sin(Time.time * 2.5f));
+            liveDot.color = dotC;
+
+            // --- Animated per-environment scores ---
             for (int i = 0; i < scoreValues.Length; i++)
             {
                 float mean = eeg.GetEnvironmentMean(i);
-                scoreValues[i].text = mean < 0f ? "—" : Mathf.RoundToInt(mean).ToString();
+                dispMeans[i] = mean < 0f ? 0f : Mathf.Lerp(dispMeans[i], mean, dt * 5f);
+                scoreValues[i].text = mean < 0f ? "—" : Mathf.RoundToInt(dispMeans[i]).ToString();
                 UIFactory.SetAnchors(scoreFills[i].rectTransform, 0f, 0f,
-                    mean < 0f ? 0f : Mathf.Clamp01(mean / 100f), 1f);
+                    Mathf.Clamp01(dispMeans[i] / 100f), 1f);
+
                 bool isWinner = session.WinnerIndex == i;
                 scoreValues[i].color = isWinner ? Accent : Color.white;
-                scoreFills[i].color = isWinner ? Accent : Accent * 0.6f;
+                var fillC = isWinner ? Accent : Accent * 0.6f;
+                if (isWinner) // winner bar pulses
+                    fillC = Color.Lerp(fillC, Color.white, 0.25f + 0.25f * Mathf.Sin(Time.time * 4f));
+                scoreFills[i].color = fillC;
             }
 
+            // --- Phase, status and progress ---
+            float progress = 0f;
             switch (session.Phase)
             {
                 case SessionPhase.Intro:
                     phaseText.text = "CALIBRATING";
                     statusText.text = $"Simulated calibration… {session.PhaseRemaining:0}s";
+                    progress = 1f - session.PhaseRemaining / SessionConfig.IntroSeconds;
                     break;
                 case SessionPhase.Video:
                     int i = session.CurrentVideo;
                     phaseText.text = $"ENVIRONMENT {i + 1}/5";
                     statusText.text = $"Playing: {SessionConfig.EnvironmentLabel(i)} · " +
                                       $"{session.PhaseRemaining:0}s left";
+                    progress = 1f - session.PhaseRemaining / SessionConfig.VideoSeconds;
                     break;
                 case SessionPhase.Countdown:
-                    phaseText.text = "ANALYZING";
+                    phaseText.text = $"ANALYZING · {session.CountdownValue}";
+                    phaseText.color = Color.Lerp(Accent, Color.white,
+                        0.5f + 0.5f * Mathf.Sin(Time.time * 6f)); // urgency pulse
                     statusText.text = $"Selecting optimal environment… {session.CountdownValue}";
+                    progress = 1f - (float)session.CountdownValue / SessionConfig.CountdownFrom;
                     break;
                 case SessionPhase.Winner:
-                    phaseText.text = "WINNER";
-                    statusText.text = $"★ Optimal: {SessionConfig.EnvironmentLabel(session.WinnerIndex)} · " +
+                    phaseText.text = "★ WINNER";
+                    phaseText.color = Accent;
+                    statusText.text = $"Optimal: {SessionConfig.EnvironmentLabel(session.WinnerIndex)} · " +
                                       $"{session.PhaseRemaining:0}s left";
+                    progress = 1f - session.PhaseRemaining / SessionConfig.WinnerSeconds;
                     break;
                 case SessionPhase.Finished:
                     phaseText.text = "FINISHED";
+                    phaseText.color = Accent;
                     statusText.text = "Session complete.";
+                    progress = 1f;
                     break;
             }
+            if (session.Phase != SessionPhase.Countdown && session.Phase != SessionPhase.Winner
+                && session.Phase != SessionPhase.Finished)
+                phaseText.color = Accent;
+            UIFactory.SetAnchors(progressFill.rectTransform, 0f, 0f, Mathf.Clamp01(progress), 1f);
         }
     }
 }
