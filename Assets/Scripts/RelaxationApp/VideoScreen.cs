@@ -30,6 +30,17 @@ namespace MiraiRelaxation
             public int env = -1;     // environment loaded/loading on this deck
             public bool ready;       // Prepare() completed
             public bool missing;     // file not found / failed
+
+            // Stall watchdog state (see Update()).
+            public long lastFrame = -1;
+            public float stallTime;
+            public float nextHealAt;
+            public int heals;
+
+            public void ResetWatchdog()
+            {
+                lastFrame = -1; stallTime = 0f; nextHealAt = 0f; heals = 0;
+            }
         }
 
         readonly Deck[] decks = new Deck[2];
@@ -101,8 +112,11 @@ namespace MiraiRelaxation
             d.player = go.AddComponent<VideoPlayer>();
             d.player.playOnAwake = false;
             d.player.isLooping = true;
-            d.player.skipOnDrop = true;        // let video jump forward to stay in sync with audio
-            d.player.waitForFirstFrame = true; // do not start audio before the first frame is out
+            d.player.skipOnDrop = true;         // let video jump forward to stay in sync with audio
+            // waitForFirstFrame stays OFF: with URL sources on Windows it can
+            // hold back frame presentation while audio runs (static picture).
+            // Priming makes it unnecessary — videos are already rolling when shown.
+            d.player.waitForFirstFrame = false;
             d.player.renderMode = VideoRenderMode.RenderTexture;
             // Direct audio: the native player keeps audio and video locked from
             // the first frame. Routing through an AudioSource makes the audio
@@ -175,11 +189,49 @@ namespace MiraiRelaxation
             return null;
         }
 
+        /// <summary>
+        /// Stall watchdog: if a deck reports isPlaying but its frame counter is
+        /// not advancing (Windows quirk where the pipeline presents nothing
+        /// until the next seek — normally the loop point), force an in-place
+        /// frame seek, which re-binds presentation immediately. This is the
+        /// same mechanism that made stalled videos recover "on the second
+        /// loop", applied within a fraction of a second instead.
+        /// </summary>
+        void Update()
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                var d = decks[i];
+                if (d == null || !d.ready || !d.player.isPlaying) continue;
+
+                long f = d.player.frame;
+                if (f != d.lastFrame)
+                {
+                    d.lastFrame = f;
+                    d.stallTime = 0f;
+                    continue;
+                }
+
+                d.stallTime += Time.deltaTime;
+                if (d.stallTime > 0.35f && Time.time >= d.nextHealAt && d.heals < 4)
+                {
+                    d.heals++;
+                    d.nextHealAt = Time.time + 1f;
+                    d.stallTime = 0f;
+                    Debug.LogWarning($"[VideoScreen] Deck {i} " +
+                        $"({SessionConfig.VideoFiles[Mathf.Max(0, d.env)]}) stalled at frame {f} " +
+                        $"while playing; forcing in-place seek (heal #{d.heals}).");
+                    d.player.frame = f + 1; // seek: forces the pipeline to present again
+                }
+            }
+        }
+
         void LoadDeck(Deck d, int env)
         {
             d.env = env;
             d.ready = false;
             d.missing = false;
+            d.ResetWatchdog();
 
             string path = Path.Combine(Application.streamingAssetsPath, "Videos",
                                        SessionConfig.VideoFiles[env]);
