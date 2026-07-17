@@ -25,6 +25,14 @@ namespace MiraiRelaxation
             Application.runInBackground = true;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
 
+            // The app builds its own rig — disable any camera/listener left in
+            // the scene (e.g. SampleScene's default Main Camera) to avoid
+            // duplicate AudioListeners and extra rendering.
+            foreach (var c in FindObjectsByType<Camera>(FindObjectsSortMode.None))
+                c.gameObject.SetActive(false);
+            foreach (var l in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+                l.enabled = false;
+
             // --- XR rig: head-tracked camera ---
             var rig = new GameObject("XRRig").transform;
             rig.SetParent(transform, false);

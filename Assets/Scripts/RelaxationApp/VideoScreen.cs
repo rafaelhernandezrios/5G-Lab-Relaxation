@@ -1,3 +1,4 @@
+using System.Collections;
 using System.IO;
 using UnityEngine;
 using UnityEngine.Video;
@@ -112,7 +113,12 @@ namespace MiraiRelaxation
             d.player = go.AddComponent<VideoPlayer>();
             d.player.playOnAwake = false;
             d.player.isLooping = true;
-            d.player.skipOnDrop = true;         // let video jump forward to stay in sync with audio
+            // skipOnDrop OFF: with it on, a 4K decoder that starts behind the
+            // audio clock keeps DROPPING every frame trying to catch up — the
+            // frame counter advances but nothing is blitted to the texture
+            // until the loop resets both clocks (static first pass). These are
+            // ambient videos; audio/video lip-sync does not matter here.
+            d.player.skipOnDrop = false;
             // waitForFirstFrame stays OFF: with URL sources on Windows it can
             // hold back frame presentation while audio runs (static picture).
             // Priming makes it unnecessary — videos are already rolling when shown.
@@ -266,6 +272,21 @@ namespace MiraiRelaxation
             // already rolling, so the switch is seamless.
             d.player.SetDirectAudioMute(0, true);
             d.player.Play();
+            StartCoroutine(NudgeAfterStart(d));
+        }
+
+        /// <summary>
+        /// Shortly after a deck starts playing, seek back to the beginning.
+        /// This replicates the loop restart that empirically restores frame
+        /// presentation on Windows (both clocks reset together), and it makes
+        /// each environment start from its first seconds when shown.
+        /// </summary>
+        IEnumerator NudgeAfterStart(Deck d)
+        {
+            int env = d.env;
+            yield return new WaitForSeconds(0.4f);
+            if (d.env != env || !d.player.isPlaying) yield break;
+            d.player.time = 0.0;
         }
 
         void Show(Deck d)
@@ -297,7 +318,13 @@ namespace MiraiRelaxation
                 quad.gameObject.SetActive(true);
             }
 
-            if (!d.player.isPlaying) d.player.Play();
+            if (!d.player.isPlaying)
+            {
+                // Not primed (direct show right after prepare): start playback
+                // and apply the same clock-reset nudge as primed decks.
+                d.player.Play();
+                StartCoroutine(NudgeAfterStart(d));
+            }
             activeDeck = System.Array.IndexOf(decks, d);
             playRequest = -1;
         }
