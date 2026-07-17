@@ -6,9 +6,13 @@ namespace MiraiRelaxation
 {
     /// <summary>
     /// Plays the environment videos using two alternating "decks" (VideoPlayer +
-    /// AudioSource + RenderTexture). While one environment plays, the next one is
-    /// prepared on the idle deck, so switching is instant — this avoids the
-    /// "audio starts but 4K video is frozen for a few seconds" decoder warm-up.
+    /// RenderTexture). While one environment plays, the next one is prepared and
+    /// primed (playing muted) on the idle deck, so switching is instant.
+    ///
+    /// IMPORTANT: each deck's RenderTexture is created once and assigned to the
+    /// VideoPlayer BEFORE Prepare(). On Windows the render target is bound during
+    /// Prepare — assigning it afterwards makes the player blit a single frame and
+    /// then deliver nothing until the stream loops (static first pass).
     ///
     /// Projection: SessionConfig.Force360 → 360 skybox; otherwise auto-detect
     /// (aspect ~2:1 → skybox, else floating screen). Missing files show a
@@ -16,6 +20,9 @@ namespace MiraiRelaxation
     /// </summary>
     public class VideoScreen : MonoBehaviour
     {
+        // Fixed deck RT size; the player scales any video into it.
+        const int RtWidth = 3840, RtHeight = 2160;
+
         class Deck
         {
             public VideoPlayer player;
@@ -103,6 +110,10 @@ namespace MiraiRelaxation
             d.player.audioOutputMode = VideoAudioOutputMode.Direct;
             d.player.controlledAudioTrackCount = 1;
             d.player.EnableAudioTrack(0, true);
+            // RT created once and bound BEFORE any Prepare() — see class comment.
+            d.rt = new RenderTexture(RtWidth, RtHeight, 0);
+            d.rt.Create();
+            d.player.targetTexture = d.rt;
             d.player.prepareCompleted += _ => OnDeckPrepared(d);
             d.player.errorReceived += (_, msg) =>
             {
@@ -187,21 +198,12 @@ namespace MiraiRelaxation
 
         void OnDeckPrepared(Deck d)
         {
-            int w = (int)d.player.width, h = (int)d.player.height;
-            if (w <= 0 || h <= 0)
+            if (d.player.width <= 0 || d.player.height <= 0)
             {
                 d.missing = true;
                 if (playRequest == d.env) ShowPlaceholder(d.env);
                 return;
             }
-
-            if (d.rt == null || d.rt.width != w || d.rt.height != h)
-            {
-                if (d.rt != null) d.rt.Release();
-                d.rt = new RenderTexture(w, h, 0);
-                d.rt.Create();
-            }
-            d.player.targetTexture = d.rt;
             d.ready = true;
 
             if (playRequest == d.env) { Show(d); return; }
@@ -222,7 +224,10 @@ namespace MiraiRelaxation
             // Unmute (the deck may have been playing silently while primed).
             d.player.SetDirectAudioMute(0, false);
 
-            float aspect = (float)d.rt.width / d.rt.height;
+            // Real video aspect (the deck RT is fixed-size; the player scales
+            // into it, and flat mode un-stretches via the quad scale).
+            float aspect = d.player.height > 0
+                ? (float)d.player.width / d.player.height : 16f / 9f;
             if (SessionConfig.Force360 || aspect > 1.85f) // 360 equirectangular
             {
                 quad.gameObject.SetActive(false);
